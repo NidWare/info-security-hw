@@ -1,0 +1,31 @@
+# Certificates (sensitive data)
+nginx/certs/*.key
+nginx/certs/*.csr
+nginx/certs/*.srl
+client-certs/
+
+# Logs
+nginx/logs/
+*.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Build
+app/target/
+*.jar
+*.class
+
+# Docker
+.docker/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+*.env.local
+
