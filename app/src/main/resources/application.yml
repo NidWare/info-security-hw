@@ -4,8 +4,9 @@ server:
   servlet:
     session:
       cookie:
-        same-site: lax
+        same-site: none
         secure: true
+        domain: secure-portal.local
 
 spring:
   application:
@@ -22,20 +23,15 @@ spring:
               - openid
               - profile
               - email
-              - roles
             authorization-grant-type: authorization_code
             redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
         provider:
           keycloak:
-            issuer-uri: ${KEYCLOAK_ISSUER_URI:http://keycloak:8080/realms/secure-portal}
-            authorization-uri: ${KEYCLOAK_AUTH_URI:https://auth.example.com/realms/secure-portal/protocol/openid-connect/auth}
+            authorization-uri: ${KEYCLOAK_AUTH_URI:https://auth.secure-portal.local/realms/secure-portal/protocol/openid-connect/auth}
             token-uri: ${KEYCLOAK_TOKEN_URI:http://keycloak:8080/realms/secure-portal/protocol/openid-connect/token}
             user-info-uri: ${KEYCLOAK_USERINFO_URI:http://keycloak:8080/realms/secure-portal/protocol/openid-connect/userinfo}
             jwk-set-uri: ${KEYCLOAK_JWK_URI:http://keycloak:8080/realms/secure-portal/protocol/openid-connect/certs}
             user-name-attribute: preferred_username
-      resourceserver:
-        jwt:
-          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://keycloak:8080/realms/secure-portal}
 
   thymeleaf:
     cache: false
@@ -55,4 +51,3 @@ management:
   endpoint:
     health:
       show-details: never
-

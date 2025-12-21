@@ -12,10 +12,15 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
 import org.springframework.security.oauth2.core.user.OAuth2UserAuthority;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.oauth2.client.web.AuthorizationRequestRepository;
+import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizationRequestRepository;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -38,7 +43,7 @@ public class SecurityConfig {
             // Authorization rules
             .authorizeHttpRequests(auth -> auth
                 // Public pages
-                .requestMatchers("/", "/home", "/css/**", "/js/**", "/images/**", "/error").permitAll()
+                .requestMatchers("/", "/home", "/css/**", "/js/**", "/images/**", "/error", "/api/public/**").permitAll()
                 // Admin pages - require ADMIN role
                 .requestMatchers("/admin/**").hasRole("ADMIN")
                 // User pages - require USER or ADMIN role
@@ -51,6 +56,9 @@ public class SecurityConfig {
             .oauth2Login(oauth2 -> oauth2
                 .loginPage("/oauth2/authorization/keycloak")
                 .defaultSuccessUrl("/dashboard", true)
+                .authorizationEndpoint(auth -> auth
+                    .authorizationRequestRepository(authorizationRequestRepository())
+                )
                 .userInfoEndpoint(userInfo -> userInfo
                     .userAuthoritiesMapper(userAuthoritiesMapper())
                 )
@@ -77,8 +85,8 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         // Allow requests from our domains
         configuration.setAllowedOrigins(Arrays.asList(
-            "https://example.com",
-            "https://api.example.com",
+            "https://secure-portal.local",
+            "https://api.secure-portal.local",
             "http://localhost:8080",
             "http://localhost"
         ));
@@ -90,6 +98,14 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
+    }
+
+    @Bean
+    public AuthorizationRequestRepository<OAuth2AuthorizationRequest> authorizationRequestRepository() {
+        // Use session-based repository with explicit session creation
+        HttpSessionOAuth2AuthorizationRequestRepository repository = 
+            new HttpSessionOAuth2AuthorizationRequestRepository();
+        return repository;
     }
 
     @Bean

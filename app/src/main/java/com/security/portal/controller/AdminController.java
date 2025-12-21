@@ -17,7 +17,7 @@ import java.util.*;
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminController {
 
-    @GetMapping
+    @GetMapping({"", "/", "/dashboard"})
     public String adminDashboard(Model model, @AuthenticationPrincipal OidcUser user) {
         model.addAttribute("username", user.getPreferredUsername());
         model.addAttribute("email", user.getEmail());

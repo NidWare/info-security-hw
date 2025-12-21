@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # PostgreSQL Database for Keycloak
   postgres:
@@ -13,11 +11,6 @@ services:
       - postgres_data:/var/lib/postgresql/data
     networks:
       - secure-network
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
     restart: unless-stopped
 
   # Keycloak Identity Provider
@@ -29,11 +22,11 @@ services:
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: keycloak_password
-      KC_HOSTNAME: auth.example.com
+      KC_HOSTNAME_URL: https://auth.secure-portal.local
       KC_HOSTNAME_STRICT: "false"
-      KC_HOSTNAME_STRICT_HTTPS: "false"
       KC_HTTP_ENABLED: "true"
       KC_PROXY: edge
+      KC_PROXY_HEADERS: xforwarded
       KEYCLOAK_ADMIN: admin
       KEYCLOAK_ADMIN_PASSWORD: admin123
     command:
@@ -44,14 +37,7 @@ services:
     networks:
       - secure-network
     depends_on:
-      postgres:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080;echo -e \"GET /health/ready HTTP/1.1\r\nhost: localhost\r\nConnection: close\r\n\r\n\" >&3;grep -q '200 OK' <&3"]
-      interval: 30s
-      timeout: 10s
-      retries: 10
-      start_period: 60s
+      - postgres
     restart: unless-stopped
 
   # Spring Boot Application
@@ -61,8 +47,7 @@ services:
       dockerfile: Dockerfile
     container_name: secure-portal-app
     environment:
-      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/secure-portal
-      KEYCLOAK_AUTH_URI: https://auth.example.com/realms/secure-portal/protocol/openid-connect/auth
+      KEYCLOAK_AUTH_URI: https://auth.secure-portal.local/realms/secure-portal/protocol/openid-connect/auth
       KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/secure-portal/protocol/openid-connect/token
       KEYCLOAK_USERINFO_URI: http://keycloak:8080/realms/secure-portal/protocol/openid-connect/userinfo
       KEYCLOAK_JWK_URI: http://keycloak:8080/realms/secure-portal/protocol/openid-connect/certs
@@ -71,14 +56,7 @@ services:
     networks:
       - secure-network
     depends_on:
-      keycloak:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/actuator/health || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 90s
+      - keycloak
     restart: unless-stopped
 
   # NGINX Reverse Proxy with mTLS
@@ -105,4 +83,3 @@ networks:
 
 volumes:
   postgres_data:
-

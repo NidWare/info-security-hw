@@ -53,87 +53,259 @@
 
 ---
 
-## 🚀 Быстрый старт
+## 🚀 Пошаговая инструкция по тестированию
 
 ### Предварительные требования
 
 - Docker и Docker Compose
-- OpenSSL
-- Браузер (Chrome/Firefox/Safari)
+- OpenSSL (обычно предустановлен)
+- Браузер (Safari/Chrome/Firefox)
+- macOS или Linux
 
-### 1. Клонирование репозитория
+---
+
+## Шаг 1: Подготовка проекта
 
 ```bash
-git clone <repository-url>
-cd hw13
+# Клонируйте репозиторий (если ещё не сделано)
+cd /path/to/info-security-hw
+
+# Дайте права на выполнение скриптам
+chmod +x scripts/*.sh
 ```
 
-### 2. Генерация сертификатов
+---
+
+## Шаг 2: Генерация сертификатов
 
 ```bash
-chmod +x scripts/*.sh
 ./scripts/generate-certs.sh
 ```
 
-### 3. Настройка DNS
+**Что создастся:**
+- `nginx/certs/ca.crt` и `ca.key` — корневой CA
+- `nginx/certs/server.crt` и `server.key` — сертификат сервера
+- `client-certs/client.crt`, `client.key` и `client.p12` — клиентский сертификат
 
-Добавьте записи в `/etc/hosts`:
+📸 **Скриншот 1**: Результат выполнения скрипта генерации сертификатов
+
+---
+
+## Шаг 3: Настройка /etc/hosts
 
 ```bash
 sudo ./scripts/setup-hosts.sh
 ```
 
-Или вручную добавьте строку:
+Или вручную добавьте в `/etc/hosts`:
 ```
 127.0.0.1 example.com api.example.com auth.example.com
 ```
 
-### 4. Установка сертификатов
+Проверьте:
+```bash
+cat /etc/hosts | grep example
+```
 
-#### macOS:
+---
+
+## Шаг 4: Установка сертификатов (macOS)
+
+### 4.1 Установка CA сертификата в систему
 
 ```bash
-# Установка CA сертификата
 ./scripts/install-ca-macos.sh
+```
 
-# Установка клиентского сертификата
+Введите пароль администратора при запросе.
+
+### 4.2 Установка клиентского сертификата
+
+```bash
 ./scripts/install-client-cert-macos.sh
 ```
 
-#### Linux (Ubuntu/Debian):
+**Или вручную через Keychain Access:**
+1. Откройте "Keychain Access" (Связка ключей)
+2. File → Import Items
+3. Выберите `nginx/certs/ca.crt` → добавьте в "System" и сделайте "Always Trust"
+4. Выберите `client-certs/client.p12` → добавьте в "login", пароль: `changeit`
 
-```bash
-# Установка CA сертификата
-sudo cp nginx/certs/ca.crt /usr/local/share/ca-certificates/secure-portal-ca.crt
-sudo update-ca-certificates
+📸 **Скриншот 2**: CA сертификат в Keychain Access с "Always Trust"
 
-# Импорт клиентского сертификата в браузер (через настройки)
-```
+📸 **Скриншот 3**: Клиентский сертификат в Keychain Access
 
-#### Ручной импорт в браузер:
+---
 
-1. Откройте настройки браузера → Сертификаты
-2. Импортируйте CA: `nginx/certs/ca.crt` (как доверенный корневой)
-3. Импортируйте клиентский сертификат: `client-certs/client.p12` (пароль: `changeit`)
-
-### 5. Запуск приложения
+## Шаг 5: Запуск приложения
 
 ```bash
 docker compose up -d
 ```
 
-Дождитесь запуска всех сервисов (~2-3 минуты):
+Дождитесь запуска всех сервисов (2-3 минуты):
 ```bash
 docker compose logs -f
 ```
 
-### 6. Доступ к приложению
+Проверьте статус:
+```bash
+docker compose ps
+```
 
-| URL | Описание |
-|-----|----------|
-| https://example.com | Главная страница приложения |
-| https://auth.example.com | Keycloak Admin Console |
-| https://api.example.com | REST API endpoints |
+Все сервисы должны быть в статусе "healthy" или "running".
+
+📸 **Скриншот 4**: Результат `docker compose ps` со всеми работающими сервисами
+
+---
+
+## Шаг 6: Проверка mTLS (403 без сертификата)
+
+### 6.1 Проверка БЕЗ клиентского сертификата
+
+Откройте новое окно браузера в режиме инкогнито (без установленного сертификата) или используйте curl:
+
+```bash
+curl -k https://example.com
+```
+
+**Ожидаемый результат:** Ошибка 403 Forbidden
+
+📸 **Скриншот 5**: Ошибка 403 при обращении без клиентского сертификата
+
+### 6.2 Проверка С клиентским сертификатом
+
+Откройте браузер (Safari/Chrome) и перейдите на:
+```
+https://example.com
+```
+
+Браузер запросит выбор сертификата — выберите "Test User".
+
+📸 **Скриншот 6**: Диалог выбора клиентского сертификата в браузере
+
+📸 **Скриншот 7**: Главная страница приложения (без ошибок сертификата!)
+
+---
+
+## Шаг 7: Регистрация нового пользователя
+
+1. На главной странице нажмите **"Войти"** или **"Начать работу"**
+2. Вы будете перенаправлены на Keycloak
+3. Нажмите **"Register"** внизу формы входа
+
+📸 **Скриншот 8**: Страница входа Keycloak
+
+4. Заполните форму регистрации:
+   - Username: `newuser`
+   - Email: `newuser@example.com`
+   - First Name: `New`
+   - Last Name: `User`
+   - Password: `newuser123`
+
+📸 **Скриншот 9**: Форма регистрации в Keycloak
+
+5. После регистрации вы автоматически войдёте в систему
+
+📸 **Скриншот 10**: Личный кабинет (Dashboard) нового пользователя
+
+---
+
+## Шаг 8: Проверка доступа к админ-панели (обычный пользователь)
+
+1. Будучи залогиненным как `newuser`, попробуйте перейти на:
+```
+https://example.com/admin
+```
+
+**Ожидаемый результат:** Ошибка 403 - Access Denied
+
+📸 **Скриншот 11**: Ошибка доступа к админ-панели для обычного пользователя
+
+---
+
+## Шаг 9: Назначение роли администратора в Keycloak
+
+1. Откройте Keycloak Admin Console:
+```
+https://auth.example.com
+```
+
+2. Войдите:
+   - Username: `admin`
+   - Password: `admin123`
+
+📸 **Скриншот 12**: Страница входа в Keycloak Admin Console
+
+3. Выберите realm **"secure-portal"** (выпадающий список слева вверху)
+
+4. Перейдите в **Users** (левое меню)
+
+📸 **Скриншот 13**: Список пользователей в Keycloak
+
+5. Найдите и кликните на пользователя `newuser`
+
+6. Перейдите на вкладку **"Role mapping"**
+
+7. Нажмите **"Assign role"**
+
+8. Выберите роль **"admin"** и нажмите **"Assign"**
+
+📸 **Скриншот 14**: Назначение роли admin пользователю
+
+📸 **Скриншот 15**: Пользователь с назначенной ролью admin
+
+---
+
+## Шаг 10: Проверка админ-панели после назначения роли
+
+1. Вернитесь в приложение и выйдите из системы (кнопка "Выйти")
+
+2. Войдите заново как `newuser` (с паролем `newuser123`)
+
+3. Теперь перейдите на:
+```
+https://example.com/admin
+```
+
+📸 **Скриншот 16**: Административная панель (доступна после назначения роли!)
+
+4. Проверьте страницу управления пользователями:
+```
+https://example.com/admin/users
+```
+
+📸 **Скриншот 17**: Страница управления пользователями в админ-панели
+
+---
+
+## Шаг 11: Проверка логов NGINX с DN сертификата
+
+```bash
+docker compose exec nginx cat /var/log/nginx/app_access.log
+```
+
+📸 **Скриншот 18**: Логи NGINX с SSL_CLIENT_S_DN
+
+**Пример записи:**
+```
+192.168.65.1 - - [21/Dec/2024:12:00:00 +0000] "GET /dashboard HTTP/1.1" 200 5432 
+"https://example.com/" "Mozilla/5.0..." 
+SSL_CLIENT_S_DN="/C=RU/ST=Moscow/L=Moscow/O=Secure Portal/OU=Users/CN=Test User" 
+SSL_CLIENT_VERIFY="SUCCESS"
+```
+
+---
+
+## Шаг 12: Проверка отсутствия ошибок самоподписанного сертификата
+
+В адресной строке браузера должен быть значок замка без предупреждений.
+
+📸 **Скриншот 19**: Адресная строка с защищённым соединением (без ошибок сертификата)
+
+Кликните на замок для просмотра информации о сертификате.
+
+📸 **Скриншот 20**: Информация о сертификате в браузере
 
 ---
 
@@ -146,14 +318,21 @@ docker compose logs -f
 
 ---
 
-## 🔐 Функции безопасности
+## 🔐 Реализованные функции безопасности
 
 ### 1. CSRF Protection
 
-Защита от Cross-Site Request Forgery реализована через:
-- Cookie-based CSRF токен
+Защита от Cross-Site Request Forgery:
+- Cookie-based CSRF токен (`CookieCsrfTokenRepository`)
 - Токен включается во все формы и AJAX запросы
 - Spring Security автоматически проверяет токен
+
+**Код:** `app/src/main/java/com/security/portal/config/SecurityConfig.java`
+```java
+.csrf(csrf -> csrf
+    .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+)
+```
 
 ### 2. CORS Policy
 
@@ -162,6 +341,14 @@ docker compose logs -f
 - Поддерживаемые методы: GET, POST, PUT, DELETE, OPTIONS
 - Credentials: enabled
 
+**Код:** `app/src/main/java/com/security/portal/config/SecurityConfig.java`
+```java
+configuration.setAllowedOrigins(Arrays.asList(
+    "https://example.com",
+    "https://api.example.com"
+));
+```
+
 ### 3. mTLS (Mutual TLS)
 
 Взаимная аутентификация по сертификатам:
@@ -169,230 +356,82 @@ docker compose logs -f
 - Без сертификата → 403 Forbidden
 - DN сертификата логируется в NGINX
 
+**Код:** `nginx/nginx.conf`
+```nginx
+ssl_client_certificate /etc/nginx/certs/ca.crt;
+ssl_verify_client on;
+
+if ($ssl_client_verify != SUCCESS) {
+    return 403;
+}
+```
+
 ### 4. Certificate DN Logging
 
-Логирование информации о сертификате клиента в формате:
-```
-SSL_CLIENT_S_DN="/C=RU/ST=Moscow/L=Moscow/O=Secure Portal/OU=Users/CN=Test User"
-```
-
-Проверка логов:
-```bash
-docker compose exec nginx cat /var/log/nginx/app_access.log
-```
-
----
-
-## 📸 Демонстрация функциональности
-
-### 1. Главная страница (доступна без авторизации)
-
-> **URL:** https://example.com
-
-<!-- SCREENSHOT: Главная страница лендинга -->
-![Главная страница](screenshots/01-home-page.png)
-
-*Описание: Лендинг с информацией о сервисе, доступный всем посетителям*
-
----
-
-### 2. Страница входа (Keycloak)
-
-> **URL:** https://auth.example.com/realms/secure-portal/protocol/openid-connect/auth
-
-При нажатии "Войти" происходит редирект на страницу авторизации Keycloak.
-
-<!-- SCREENSHOT: Страница входа Keycloak -->
-![Страница входа Keycloak](screenshots/02-keycloak-login.png)
-
-*Описание: Форма входа Keycloak с возможностью регистрации*
-
----
-
-### 3. Регистрация нового пользователя
-
-На странице входа нажмите "Register" для регистрации нового аккаунта.
-
-<!-- SCREENSHOT: Форма регистрации -->
-![Форма регистрации](screenshots/03-registration-form.png)
-
-*Описание: Форма регистрации нового пользователя в Keycloak*
-
----
-
-### 4. Личный кабинет (для авторизованных пользователей)
-
-> **URL:** https://example.com/dashboard
-
-После успешной авторизации пользователь попадает в личный кабинет.
-
-<!-- SCREENSHOT: Личный кабинет обычного пользователя -->
-![Личный кабинет](screenshots/04-user-dashboard.png)
-
-*Описание: Дашборд пользователя с информацией о профиле и сессии*
-
----
-
-### 5. Профиль пользователя
-
-> **URL:** https://example.com/profile
-
-Страница с детальной информацией о пользователе и его OIDC токене.
-
-<!-- SCREENSHOT: Профиль пользователя -->
-![Профиль пользователя](screenshots/05-user-profile.png)
-
-*Описание: Информация о пользователе, роли и данные токена OIDC*
-
----
-
-### 6. Отсутствие доступа к админ-панели (обычный пользователь)
-
-При попытке доступа к `/admin` без роли ADMIN:
-
-<!-- SCREENSHOT: Ошибка доступа 403 -->
-![Ошибка доступа](screenshots/06-access-denied.png)
-
-*Описание: Обычный пользователь не имеет доступа к административным функциям*
-
----
-
-### 7. Keycloak Admin Console: Назначение роли администратора
-
-> **URL:** https://auth.example.com
-> 
-> **Login:** admin / admin123
-
-#### Шаги назначения роли:
-
-1. Войдите в Keycloak Admin Console
-2. Выберите realm "secure-portal"
-3. Перейдите в Users → выберите пользователя
-4. Перейдите на вкладку "Role Mappings"
-5. Добавьте роль "admin"
-
-<!-- SCREENSHOT: Keycloak Admin Console - список пользователей -->
-![Keycloak Users](screenshots/07-keycloak-users.png)
-
-*Описание: Список пользователей в Keycloak Admin Console*
-
----
-
-<!-- SCREENSHOT: Keycloak - назначение роли admin -->
-![Назначение роли](screenshots/08-keycloak-role-mapping.png)
-
-*Описание: Назначение роли admin пользователю*
-
----
-
-### 8. Административная панель (после назначения роли admin)
-
-> **URL:** https://example.com/admin
-
-После назначения роли admin и повторного входа:
-
-<!-- SCREENSHOT: Админ-панель -->
-![Админ-панель](screenshots/09-admin-dashboard.png)
-
-*Описание: Административная панель со статистикой и управлением*
-
----
-
-<!-- SCREENSHOT: Управление пользователями -->
-![Управление пользователями](screenshots/10-admin-users.png)
-
-*Описание: Страница управления пользователями в админ-панели*
-
----
-
-### 9. mTLS: Ошибка без клиентского сертификата
-
-При обращении без клиентского сертификата:
-
-<!-- SCREENSHOT: Ошибка 403 без сертификата -->
-![mTLS Error](screenshots/11-mtls-error-403.png)
-
-*Описание: NGINX возвращает 403 Forbidden при отсутствии клиентского сертификата*
-
----
-
-### 10. Выбор клиентского сертификата в браузере
-
-При наличии установленного сертификата браузер запрашивает выбор:
-
-<!-- SCREENSHOT: Выбор сертификата в браузере -->
-![Certificate Selection](screenshots/12-browser-cert-selection.png)
-
-*Описание: Браузер запрашивает выбор клиентского сертификата для mTLS*
-
----
-
-### 11. NGINX логи с DN сертификата
-
-Проверка логов с информацией о клиентском сертификате:
-
-```bash
-docker compose exec nginx cat /var/log/nginx/app_access.log
-```
-
-<!-- SCREENSHOT: Логи NGINX с DN -->
-![NGINX Logs](screenshots/13-nginx-logs-dn.png)
-
-*Описание: Логи NGINX содержат SSL_CLIENT_S_DN с Distinguished Name клиентского сертификата*
-
-Пример записи в логе:
-```
-192.168.1.1 - - [07/Dec/2024:12:00:00 +0000] "GET /dashboard HTTP/1.1" 200 5432 
-"https://example.com/" "Mozilla/5.0..." 
-SSL_CLIENT_S_DN="/C=RU/ST=Moscow/L=Moscow/O=Secure Portal/OU=Users/CN=Test User" 
-SSL_CLIENT_VERIFY="SUCCESS"
+Логирование информации о сертификате клиента:
+
+**Код:** `nginx/nginx.conf`
+```nginx
+log_format mtls_format '$remote_addr - $remote_user [$time_local] '
+                       '"$request" $status $body_bytes_sent '
+                       'SSL_CLIENT_S_DN="$ssl_client_s_dn" '
+                       'SSL_CLIENT_VERIFY="$ssl_client_verify"';
 ```
 
 ---
 
-### 12. Отсутствие ошибок самоподписанного сертификата
+## 📝 Проверка всех требований
 
-После установки CA в системное хранилище сертификатов:
-
-<!-- SCREENSHOT: Браузер без предупреждений о сертификате -->
-![Secure Connection](screenshots/14-secure-connection.png)
-
-*Описание: Браузер показывает защищённое соединение без ошибок сертификата*
+| # | Требование | Статус | Где реализовано |
+|---|------------|--------|-----------------|
+| 1 | Java Spring веб-приложение | ✅ | `app/` |
+| 1a | Главная страница (без авторизации) | ✅ | `/home`, `home.html` |
+| 1b | Страница регистрации/логина (Keycloak) | ✅ | Keycloak OAuth2 |
+| 1c | Страница для авторизованных пользователей | ✅ | `/dashboard`, `/profile` |
+| 1d | Страница только для администратора | ✅ | `/admin/*` |
+| 2 | Spring Security + Keycloak (user/admin) | ✅ | `SecurityConfig.java` |
+| 3 | Docker Compose (одна команда для запуска) | ✅ | `docker-compose.yml` |
+| 4 | Демонстрация в README со скриншотами | ✅ | Этот файл |
+| 5 | CSRF Protection | ✅ | `SecurityConfig.java` |
+| 6 | CORS Policy | ✅ | `SecurityConfig.java` |
+| 7 | NGINX reverse proxy (example.com / api.example.com) | ✅ | `nginx/nginx.conf` |
+| 8 | mTLS с CA для клиентов (403 без сертификата) | ✅ | `nginx/nginx.conf` |
+| 9 | Логирование $ssl_client_s_dn | ✅ | `nginx/nginx.conf` |
+| 10 | Клиентский сертификат, доверие CA, без ошибок | ✅ | `scripts/generate-certs.sh` |
 
 ---
 
 ## 🔧 Структура проекта
 
 ```
-hw13/
+info-security-hw/
 ├── app/                          # Spring Boot приложение
 │   ├── src/
 │   │   └── main/
 │   │       ├── java/
 │   │       │   └── com/security/portal/
 │   │       │       ├── config/
-│   │       │       │   └── SecurityConfig.java    # Spring Security конфигурация
+│   │       │       │   └── SecurityConfig.java    # Spring Security + CSRF + CORS
 │   │       │       ├── controller/
-│   │       │       │   ├── HomeController.java     # Основные страницы
-│   │       │       │   ├── AdminController.java    # Админ-панель
-│   │       │       │   └── ApiController.java      # REST API
+│   │       │       │   ├── HomeController.java     # /, /dashboard, /profile
+│   │       │       │   ├── AdminController.java    # /admin/*
+│   │       │       │   └── ApiController.java      # /api/*
 │   │       │       └── SecurePortalApplication.java
 │   │       └── resources/
-│   │           ├── templates/                      # Thymeleaf шаблоны
-│   │           │   ├── home.html
-│   │           │   ├── dashboard.html
-│   │           │   ├── profile.html
+│   │           ├── templates/
+│   │           │   ├── home.html           # Лендинг
+│   │           │   ├── dashboard.html      # Личный кабинет
+│   │           │   ├── profile.html        # Профиль
 │   │           │   └── admin/
-│   │           │       ├── dashboard.html
-│   │           │       ├── users.html
-│   │           │       └── settings.html
-│   │           └── application.yml                 # Конфигурация
+│   │           │       ├── dashboard.html  # Админ-панель
+│   │           │       ├── users.html      # Управление пользователями
+│   │           │       └── settings.html   # Настройки
+│   │           └── application.yml
 │   ├── pom.xml
 │   └── Dockerfile
 ├── nginx/
-│   ├── nginx.conf                # NGINX конфигурация с mTLS
-│   ├── certs/                    # Сертификаты сервера и CA
-│   └── logs/                     # Логи NGINX
+│   ├── nginx.conf                # NGINX с mTLS
+│   └── certs/                    # Сертификаты сервера и CA
 ├── keycloak/
 │   └── realm-export.json         # Преднастроенный realm
 ├── scripts/
@@ -400,32 +439,11 @@ hw13/
 │   ├── setup-hosts.sh            # Настройка /etc/hosts
 │   ├── install-ca-macos.sh       # Установка CA на macOS
 │   └── install-client-cert-macos.sh
-├── client-certs/                 # Клиентские сертификаты
+├── client-certs/                 # Клиентские сертификаты (создаётся скриптом)
 ├── screenshots/                  # Скриншоты для отчёта
 ├── docker-compose.yml
 └── README.md
 ```
-
----
-
-## 📝 Проверка требований
-
-| # | Требование | Статус |
-|---|------------|--------|
-| 1 | Java Spring веб-приложение | ✅ |
-| 1a | Главная страница (без авторизации) | ✅ |
-| 1b | Страница регистрации/логина (Keycloak) | ✅ |
-| 1c | Страница для авторизованных пользователей | ✅ |
-| 1d | Страница только для администратора | ✅ |
-| 2 | Spring Security + Keycloak (user/admin) | ✅ |
-| 3 | Docker Compose (одна команда для запуска) | ✅ |
-| 4 | Демонстрация в README со скриншотами | ✅ |
-| 5 | CSRF Protection | ✅ |
-| 6 | CORS Policy | ✅ |
-| 7 | NGINX reverse proxy (example.com / api.example.com) | ✅ |
-| 8 | mTLS с CA для клиентов (403 без сертификата) | ✅ |
-| 9 | Логирование $ssl_client_s_dn | ✅ |
-| 10 | Клиентский сертификат, доверие CA, без ошибок в браузере | ✅ |
 
 ---
 
@@ -461,20 +479,30 @@ docker compose down -v
 
 ---
 
-## 📌 Ссылки для скриншотов
+## ❓ Возможные проблемы
 
-Для создания скриншотов используйте следующие URL:
+### 1. Keycloak не запускается
+Подождите 2-3 минуты, он долго инициализируется. Проверьте логи:
+```bash
+docker compose logs -f keycloak
+```
 
-1. **Главная страница:** https://example.com
-2. **Страница входа Keycloak:** (автоматический редирект при нажатии "Войти")
-3. **Регистрация:** https://auth.example.com/realms/secure-portal/protocol/openid-connect/registrations
-4. **Личный кабинет:** https://example.com/dashboard
-5. **Профиль:** https://example.com/profile
-6. **Админ-панель:** https://example.com/admin
-7. **Управление пользователями:** https://example.com/admin/users
-8. **Keycloak Admin:** https://auth.example.com (admin / admin123)
-   - Users: Realm → Users
-   - Role Mapping: Users → [user] → Role Mappings
+### 2. Ошибка "Issuer mismatch"
+Убедитесь, что в `/etc/hosts` добавлены записи:
+```
+127.0.0.1 example.com api.example.com auth.example.com
+```
+
+### 3. Браузер не запрашивает сертификат
+- Закройте все окна браузера и откройте заново
+- Проверьте, что сертификат установлен в Keychain Access
+- Попробуйте другой браузер (Safari работает лучше всего на macOS)
+
+### 4. Ошибка 403 даже с сертификатом
+Проверьте, что клиентский сертификат подписан правильным CA:
+```bash
+openssl verify -CAfile nginx/certs/ca.crt client-certs/client.crt
+```
 
 ---
 
@@ -488,4 +516,3 @@ MIT License
 
 Домашнее задание по курсу "Информационная безопасность"  
 Недели 13-14
-
